@@ -10,7 +10,7 @@ jobs:
   # Re-run the critical gates against the exact tag commit so a tag pushed at an
   # unverified commit cannot publish binaries (ci runs only on branches / PRs).
   verify:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, builder02, lxc]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -37,7 +37,7 @@ jobs:
 
   goreleaser:
     needs: verify
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, builder02, lxc]
     permissions:
       contents: write
     steps:
