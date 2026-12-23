@@ -52,14 +52,17 @@ func TestCksumOffline(t *testing.T) {
 }
 
 func TestParseServers(t *testing.T) {
-	if got := parseServers("", 0); got != nil {
-		t.Errorf("empty spec → %v, want nil", got)
+	got, err := parseServers("a.example, b.example:9999 ,c.example,[::1]:99,[::1],::1", 0)
+	if err != nil {
+		t.Fatal(err)
 	}
-	got := parseServers("a.example, b.example:9999 ,c.example", 0)
 	want := []dcc.Server{
 		{Host: "a.example", Port: 0},
 		{Host: "b.example", Port: 9999},
 		{Host: "c.example", Port: 0},
+		{Host: "::1", Port: 99},
+		{Host: "::1", Port: 0},
+		{Host: "::1", Port: 0},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("got %d servers, want %d", len(got), len(want))

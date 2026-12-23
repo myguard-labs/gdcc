@@ -6,7 +6,7 @@ import (
 )
 
 func TestVerifyAnswerSig(t *testing.T) {
-	passwd := passwd16("s3cret")
+	passwd := signingKey("s3cret")
 	buf := append([]byte("a-dcc-answer-payload-of-some-length"), make([]byte, sigLen)...)
 	h := md5.New()
 	h.Write(passwd)
@@ -21,7 +21,7 @@ func TestVerifyAnswerSig(t *testing.T) {
 	if verifyAnswerSig(tampered, passwd) {
 		t.Error("tampered answer must fail verification")
 	}
-	wrongPw := passwd16("other")
+	wrongPw := signingKey("other")
 	if verifyAnswerSig(buf, wrongPw) {
 		t.Error("wrong password must fail verification")
 	}

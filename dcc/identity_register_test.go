@@ -10,7 +10,7 @@ import (
 
 func TestWriteIdentityFileRoundTrip(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "ids")
-	if err := WriteIdentityFile(path, Identity{ClientID: 32, Password: "pw1"}); err != nil {
+	if err := WriteIdentityFile(path, Identity{ClientID: 32768, Password: "pw1"}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -27,18 +27,18 @@ func TestWriteIdentityFileRoundTrip(t *testing.T) {
 	f, _ := os.Open(path)
 	id, ok := ParseIdentityFile(f)
 	_ = f.Close()
-	if !ok || id.ClientID != 32 || id.Password != "pw1" {
+	if !ok || id.ClientID != 32768 || id.Password != "pw1" {
 		t.Fatalf("round-trip = %+v ok=%v", id, ok)
 	}
 
 	// Re-register the same id with a new password: it must overwrite, not
-	// duplicate, leaving exactly one line for id 32.
-	if err := WriteIdentityFile(path, Identity{ClientID: 32, Password: "pw2"}); err != nil {
+	// duplicate, leaving exactly one line for id 32768.
+	if err := WriteIdentityFile(path, Identity{ClientID: 32768, Password: "pw2"}); err != nil {
 		t.Fatal(err)
 	}
 	data, _ := os.ReadFile(path)
-	if strings.Count(string(data), "\n32 ") != 0 || strings.Count(string(data), "32 ") != 1 {
-		t.Fatalf("expected one entry for id 32: %q", data)
+	if strings.Count(string(data), "\n32768 ") != 0 || strings.Count(string(data), "32768 ") != 1 {
+		t.Fatalf("expected one entry for id 32768: %q", data)
 	}
 	f, _ = os.Open(path)
 	id, ok = ParseIdentityFile(f)
@@ -54,11 +54,11 @@ func TestWriteIdentityFilePreservesOthers(t *testing.T) {
 	if err := os.WriteFile(path, []byte(seed), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := WriteIdentityFile(path, Identity{ClientID: 32, Password: "pw"}); err != nil {
+	if err := WriteIdentityFile(path, Identity{ClientID: 32768, Password: "pw"}); err != nil {
 		t.Fatal(err)
 	}
 	data, _ := os.ReadFile(path)
-	for _, want := range []string{"# comment", "100 otherpass", "32 pw"} {
+	for _, want := range []string{"# comment", "100 otherpass", "32768 pw"} {
 		if !strings.Contains(string(data), want) {
 			t.Fatalf("missing %q in %q", want, data)
 		}
@@ -70,7 +70,7 @@ func TestWriteIdentityFileRejectsBad(t *testing.T) {
 	if err := WriteIdentityFile(path, Identity{ClientID: 1, Password: "x"}); err == nil {
 		t.Fatal("expected error for anonymous id")
 	}
-	if err := WriteIdentityFile(path, Identity{ClientID: 32, Password: ""}); err == nil {
+	if err := WriteIdentityFile(path, Identity{ClientID: 32768, Password: ""}); err == nil {
 		t.Fatal("expected error for empty password")
 	}
 	if _, err := os.Stat(path); err == nil {

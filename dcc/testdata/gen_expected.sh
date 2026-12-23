@@ -20,14 +20,22 @@ out="$here/expected.tsv"
 # still ships dccproc 2.3.169 for golden generation.
 img="${DCC_IMAGE:-eilandert/rspamd-dcc-razor-pyzor:dcc-oracle}"
 
-: > "$out"
+tmp=$(mktemp "$out.XXXXXX")
+trap 'rm -f "$tmp"' EXIT
 for f in "$corpus"/*.eml; do
 	name=$(basename "$f")
 	# Feed the message on stdin; -C => print checksums, -Q => query-only.
 	# Keep only the "<label>: <4 hex words>" lines, drop the header line.
-	docker run --rm -i --entrypoint dccproc "$img" -C -Q -i /dev/stdin < "$f" 2>/dev/null \
-	| grep -E ': [0-9a-f]{8} [0-9a-f]{8} [0-9a-f]{8} [0-9a-f]{8} *$' \
-	| sed -E "s/^[[:space:]]*(.+): ([0-9a-f]{8} [0-9a-f]{8} [0-9a-f]{8} [0-9a-f]{8})[[:space:]]*\$/${name}\t\1\t\2/" >> "$out"
+	rows=$(docker run --rm -i --entrypoint dccproc "$img" -C -Q -i /dev/stdin < "$f" 2>/dev/null \
+	| sed -nE "s/^[[:space:]]*(.+): ([0-9a-f]{8} [0-9a-f]{8} [0-9a-f]{8} [0-9a-f]{8})[[:space:]]*\$/${name}\t\1\t\2/p")
+	# dccproc prints at least a Message-ID checksum for every message it accepts.
+	if [ -z "$rows" ]; then
+		echo "no checksums for $name, $out is unchanged" >&2
+		exit 1
+	fi
+	printf '%s\n' "$rows" >> "$tmp"
 done
+chmod 644 "$tmp"
+mv "$tmp" "$out"
 
 echo "wrote $(wc -l < "$out") checksum lines to $out"

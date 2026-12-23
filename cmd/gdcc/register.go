@@ -22,7 +22,7 @@ const dccAnonID = 1
 // precedence: --out, else DCC_IDS, else /var/dcc/ids.
 func runRegister(out string, clientID uint32, passwd string, stdout, stderr io.Writer) int {
 	if clientID <= dccAnonID {
-		fmt.Fprintln(stderr, "register: --client-id/GDCC_CLIENT_ID must be your DCC id (> 1; the anonymous id 1 needs no registration)")
+		fmt.Fprintln(stderr, "register: --client-id/GDCC_CLIENT_ID must be your DCC client-id (from 32768; the anonymous id 1 needs no registration)")
 		return 2
 	}
 	if passwd == "" {

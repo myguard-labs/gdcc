@@ -137,12 +137,12 @@ func TestCheckContextAlreadyCanceled(t *testing.T) {
 func TestResolveCachesAddress(t *testing.T) {
 	c := &Client{}
 	srv := Server{Host: "127.0.0.1", Port: 6277}
-	first, err := c.resolve(srv)
+	first, err := c.resolve(context.Background(), srv)
 	if err != nil {
 		t.Fatal(err)
 	}
 	firstExpiry := c.addrCache[srv].exp
-	second, err := c.resolve(srv)
+	second, err := c.resolve(context.Background(), srv)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,13 +157,13 @@ func TestResolveCachesAddress(t *testing.T) {
 func BenchmarkResolveCached(b *testing.B) {
 	c := &Client{}
 	srv := Server{Host: "127.0.0.1", Port: 6277}
-	if _, err := c.resolve(srv); err != nil {
+	if _, err := c.resolve(context.Background(), srv); err != nil {
 		b.Fatal(err)
 	}
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		if _, err := c.resolve(srv); err != nil {
+		if _, err := c.resolve(context.Background(), srv); err != nil {
 			b.Fatal(err)
 		}
 	}

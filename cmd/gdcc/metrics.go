@@ -31,10 +31,8 @@ type metrics struct {
 }
 
 func newMetrics() *metrics {
-	return &metrics{
-		buckets: []float64{.005, .01, .025, .05, .1, .25, .5, 1, 2.5, 5, 10},
-		bcounts: make([]uint64, 11),
-	}
+	buckets := []float64{.005, .01, .025, .05, .1, .25, .5, 1, 2.5, 5, 10}
+	return &metrics{buckets: buckets, bcounts: make([]uint64, len(buckets))}
 }
 
 func (m *metrics) inc(p *uint64) { atomic.AddUint64(p, 1) }
@@ -63,7 +61,7 @@ func (m *metrics) observe(seconds float64) {
 }
 
 // instrument times a handler and records its latency.
-func (m *metrics) instrument(_ string, next http.HandlerFunc) http.HandlerFunc {
+func (m *metrics) instrument(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		next(w, r)
