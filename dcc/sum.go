@@ -1,4 +1,7 @@
-// Package dcc is a clean-room Go implementation of a DCC (Distributed Checksum
+// Contains code ported or generated from DCC 2.3.169. The DCC notice and its
+// conditions are in LICENSE.DCC and apply to this file.
+
+// Package dcc is a Go port of the DCC (Distributed Checksum
 // Clearinghouse) protocol client: it computes the message checksums DCC uses
 // and (later) queries/reports them to DCC servers. It is not DCC itself.
 //
