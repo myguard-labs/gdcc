@@ -54,7 +54,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	// Every option is settable by flag and by env (flag > env > default).
 	env := envReader{stderr}
 	servers := fs.String("servers", os.Getenv("GDCC_SERVERS"), "comma list of DCC servers host[:port] (default public pool)")
-	port := fs.Int("port", int(env.num("GDCC_PORT", 0)), "default server port (0 = 6277)")
+	port := fs.Int("port", env.count("GDCC_PORT", 0), "default server port (0 = 6277)")
 	timeout := fs.Duration("timeout", env.dur("GDCC_TIMEOUT", defaultTimeout), "total network budget of one check or report")
 	clientID := fs.Uint("client-id", uint(env.num("GDCC_CLIENT_ID", 0)), "DCC client-id (1 = anonymous)")
 	passwd := fs.String("passwd", "", "DCC client password, default GDCC_CLIENT_PASSWD (authenticated ids)")
@@ -64,7 +64,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	listen := fs.String("listen", envStr("GDCC_LISTEN", "127.0.0.1:8080"), "serve: HTTP listen address host:port — serves /check,/report,/metrics,/healthz (default loopback 127.0.0.1:8080; '' disables TCP)")
 	unix := fs.String("unix", os.Getenv("GDCC_UNIX"), "serve: also serve the HTTP API on this Unix socket path (optional)")
 	token := fs.String("token", "", "serve: shared-secret token, default GDCC_TOKEN; required to bind a non-loopback address")
-	maxConc := fs.Int("max-concurrent", int(env.num("GDCC_MAX_CONCURRENT", uint32(min(runtime.NumCPU(), 1<<16)))), "serve: max in-flight requests, default = CPU count (over the limit -> 503)") // #nosec G115 -- bounded
+	maxConc := fs.Int("max-concurrent", env.count("GDCC_MAX_CONCURRENT", runtime.NumCPU()), "serve: max in-flight requests, default = CPU count (over the limit -> 503)")
 	logStdout := fs.Bool("log-stdout", env.on("GDCC_LOG_STDOUT"), "serve: send info/access logs to stdout; errors stay on stderr")
 	showVer := fs.Bool("version", false, "print version and exit")
 
@@ -282,6 +282,20 @@ func (e envReader) num(key string, def uint32) uint32 {
 		return def
 	}
 	return uint32(n)
+}
+
+// count is num for an int, which has 32 bits on some systems.
+func (e envReader) count(key string, def int) int {
+	v := os.Getenv(key)
+	if v == "" {
+		return def
+	}
+	n, err := strconv.ParseInt(v, 10, 32)
+	if err != nil || n < 0 {
+		e.bad(key, "a whole number from 0")
+		return def
+	}
+	return int(n)
 }
 
 func (e envReader) dur(key string, def time.Duration) time.Duration {

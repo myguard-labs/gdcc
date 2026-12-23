@@ -253,7 +253,7 @@ func TestCLIArguments(t *testing.T) {
 
 func TestCLIBadEnvironmentIsReported(t *testing.T) {
 	for key, val := range map[string]string{
-		"GDCC_TIMEOUT": "500", "GDCC_PORT": "x", "GDCC_VERBOSE": "maybe",
+		"GDCC_TIMEOUT": "500", "GDCC_PORT": "2147483648", "GDCC_VERBOSE": "maybe",
 		"GDCC_MAX_CONCURRENT": "-1", "GDCC_THRESHOLD": "4294967296", "GDCC_CLIENT_ID": "x", "GDCC_LOG_STDOUT": "2",
 	} {
 		t.Run(key, func(t *testing.T) {
