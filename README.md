@@ -11,8 +11,8 @@
 gdcc computes DCC's message checksums **byte-for-byte identically to the reference
 `dccproc`** and speaks the client-server UDP protocol (anonymous or keyed), so the
 public DCC servers accept its queries. The checksums are the part that has to be
-exact; they are verified against real `dccproc` 2.3.169 in CI. gdcc is a clean
-reimplementation of the DCC *protocol*, not DCC itself.
+exact; they are verified against real `dccproc` 2.3.169 in CI. gdcc is a Go
+port of the DCC client code, not DCC itself.
 
 Use it two ways:
 
@@ -217,7 +217,12 @@ container that ships the dcc binaries).
 
 ## License
 
-**MIT** — see [LICENSE](LICENSE). DCC itself is distributed under an ISC-like
-licence; this is an independent clean-room reimplementation of the DCC protocol
-(not derived from the DCC source), so it is not bound by DCC's copyleft terms.
-"gdcc" describes a Go DCC-protocol client; it is not the DCC software.
+**GPLv3**, see [LICENSE](LICENSE). Copyright (C) 2026 Thijs Eilander.
+
+The checksum code is ported from DCC 2.3.169 and some tables are generated from
+it. DCC is Copyright (c) 2019 by Rhyolite Software, LLC; its notice and conditions
+are in [LICENSE.DCC](LICENSE.DCC) and stay in force for those parts. gdcc is a
+modified version, not the DCC software, and is not affiliated with Rhyolite
+Software.
+
+Releases up to v1.0.0 were published under the MIT licence.
