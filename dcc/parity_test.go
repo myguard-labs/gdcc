@@ -41,12 +41,10 @@ func loadExpected(t *testing.T) map[string]map[string]string {
 	return exp
 }
 
-// TestChecksumParity verifies every checksum gdcc emits matches the real dccproc
-// byte-for-byte. Labels dccproc emits that gdcc does not yet implement (Fuz1/
-// Fuz2 until ported) are reported, not failed, unless DCC_PARITY_STRICT=1.
+// TestChecksumParity verifies that gdcc emits the same checksums as the real
+// dccproc, byte-for-byte: none different, none extra, none missing.
 func TestChecksumParity(t *testing.T) {
 	exp := loadExpected(t)
-	strict := os.Getenv("DCC_PARITY_STRICT") == "1"
 
 	files, _ := filepath.Glob(filepath.Join("testdata", "corpus", "*.eml"))
 	if len(files) == 0 {
@@ -81,14 +79,9 @@ func TestChecksumParity(t *testing.T) {
 					t.Errorf("%s %s:\n  gdcc:    %s\n  dccproc: %s", name, label, hex, w)
 				}
 			}
-			// Report (or fail, when strict) checksums dccproc has that we lack.
 			for label := range want {
 				if _, ok := got[label]; !ok {
-					if strict {
-						t.Errorf("%s: missing checksum %s (not yet ported)", name, label)
-					} else {
-						t.Logf("%s: %s not yet ported", name, label)
-					}
+					t.Errorf("%s: missing checksum %s", name, label)
 				}
 			}
 		})

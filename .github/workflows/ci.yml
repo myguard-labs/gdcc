@@ -11,10 +11,13 @@ jobs:
   test:
     runs-on: [self-hosted, builder02, lxc]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version: "1.26"
+          check-latest: true # security fixes in the standard library
 
       - name: build
         run: go build ./...
@@ -33,32 +36,35 @@ jobs:
         run: go vet ./...
       # The checksum parity gate compares gdcc to REAL dccproc. dccproc is not
       # installable in CI, so the golden vectors (testdata/expected.tsv) are
-      # committed; STRICT mode fails if any checksum is missing or differs.
-      - name: test (race, strict parity)
-        run: DCC_PARITY_STRICT=1 go test -race ./...
+      # committed; the test fails if any checksum is missing or differs.
+      - name: test (race, checksum parity)
+        run: go test -race ./...
       - name: fuzz (smoke)
         run: go test -run=x -fuzz=FuzzChecksums -fuzztime=30s ./dcc/
 
   lint:
     runs-on: [self-hosted, builder02, lxc]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version: "1.26"
+          check-latest: true # security fixes in the standard library
       - name: gofmt
         run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
       - name: staticcheck
         run: |
-          go install honnef.co/go/tools/cmd/staticcheck@latest
+          go install honnef.co/go/tools/cmd/staticcheck@v0.8.2
           staticcheck ./...
       - name: gosec
         run: |
-          go install github.com/securego/gosec/v2/cmd/gosec@latest
+          go install github.com/securego/gosec/v2/cmd/gosec@v2.31.0
           gosec ./...
       - name: govulncheck
         run: |
-          go install golang.org/x/vuln/cmd/govulncheck@latest
+          go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
           govulncheck ./...
 
   codeql:
@@ -66,12 +72,15 @@ jobs:
     permissions:
       security-events: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: github/codeql-action/init@v3
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@107d1bed955603d0450c957e04541fd3660ec063 # v3.39.7
         with:
           languages: go
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version: "1.26"
+          check-latest: true # security fixes in the standard library
       - run: go build ./...
-      - uses: github/codeql-action/analyze@v3
+      - uses: github/codeql-action/analyze@107d1bed955603d0450c957e04541fd3660ec063 # v3.39.7

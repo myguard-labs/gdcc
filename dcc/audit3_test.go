@@ -31,7 +31,7 @@ func TestCancelDuringActiveReadIsPrompt(t *testing.T) {
 func TestInvalidateAddr(t *testing.T) {
 	c := &Client{}
 	srv := Server{Host: "127.0.0.1", Port: 6277}
-	if _, err := c.resolve(srv); err != nil {
+	if _, err := c.resolve(context.Background(), srv); err != nil {
 		t.Fatal(err)
 	}
 	c.addrMu.Lock()

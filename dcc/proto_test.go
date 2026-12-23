@@ -50,7 +50,7 @@ func TestBuildQueryAnon(t *testing.T) {
 
 func TestBuildQuerySigned(t *testing.T) {
 	cks := sampleChecksums()
-	pw := passwd16("s3cret")
+	pw := signingKey("s3cret")
 	nums := opNums{h: 1, p: 2, r: 3, t: 1}
 	pkt := buildQuery(opReport, 1000, nums, 1, cks, pw)
 
@@ -90,7 +90,7 @@ func TestParseAnswerRoundTrip(t *testing.T) {
 	in := []answerCount{{3, 2}, {dccTgtsTooMany, dccTgtsTooMany}, {5, 4}}
 	buf := synthAnswer(nums, in)
 
-	got, err := parseAnswer(buf, uint32(len(in)), nums)
+	got, err := parseAnswer(buf, uint32(len(in)), nums, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +101,7 @@ func TestParseAnswerRoundTrip(t *testing.T) {
 	}
 
 	// wrong transaction id → mismatch
-	if _, err := parseAnswer(buf, uint32(len(in)), opNums{h: 1, p: 2, r: 3}); err != errMismatch {
+	if _, err := parseAnswer(buf, uint32(len(in)), opNums{h: 1, p: 2, r: 3}, nil); err != errMismatch {
 		t.Errorf("expected mismatch, got %v", err)
 	}
 }
@@ -118,7 +118,7 @@ func TestVerdict(t *testing.T) {
 	}
 
 	// server whitelist → accept
-	w := Result{Counts: []CkCount{{Type: CkBody, Cur: dccTgtsOK}}}
+	w := Result{Counts: []CkCount{{Type: CkFrom, Cur: dccTgtsOK}}}
 	if w.Verdict().Action != ActionAccept {
 		t.Errorf("expected accept")
 	}

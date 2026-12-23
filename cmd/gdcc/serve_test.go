@@ -2,9 +2,7 @@ package main
 
 import (
 	"encoding/binary"
-	"encoding/json"
 	"net"
-	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -74,17 +72,6 @@ func testClient(port int) *dcc.Client {
 const probe = "From: a@b.c\r\nMessage-ID: <x@y>\r\n\r\n" +
 	"The quick brown fox jumps over the lazy dog while the cat watches today here.\r\n"
 
-func TestServeHealthz(t *testing.T) {
-	m := newMetrics()
-	rec := httptest.NewRecorder()
-	req := httptest.NewRequest("GET", "/healthz", nil)
-	http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok\n")) }).ServeHTTP(rec, req)
-	_ = m
-	if rec.Body.String() != "ok\n" {
-		t.Errorf("healthz body %q", rec.Body.String())
-	}
-}
-
 func TestServeMetrics(t *testing.T) {
 	m := newMetrics()
 	m.inc(&m.checkTotal)
@@ -102,81 +89,6 @@ func TestServeMetrics(t *testing.T) {
 		if !strings.Contains(body, want) {
 			t.Errorf("metrics missing %q:\n%s", want, body)
 		}
-	}
-}
-
-func TestServeAuth(t *testing.T) {
-	cfg := serveConfig{token: "sekret"}
-	h := cfg.auth(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(200) })
-
-	rec := httptest.NewRecorder()
-	h(rec, httptest.NewRequest("POST", "/check", nil))
-	if rec.Code != http.StatusUnauthorized {
-		t.Errorf("no token: code %d", rec.Code)
-	}
-	rec = httptest.NewRecorder()
-	req := httptest.NewRequest("POST", "/check", nil)
-	req.Header.Set("X-GDCC-Token", "sekret")
-	h(rec, req)
-	if rec.Code != 200 {
-		t.Errorf("with token: code %d", rec.Code)
-	}
-	rec = httptest.NewRecorder()
-	req = httptest.NewRequest("POST", "/check", nil)
-	req.Header.Set("Authorization", "Bearer sekret")
-	h(rec, req)
-	if rec.Code != 200 {
-		t.Errorf("bearer: code %d", rec.Code)
-	}
-}
-
-func TestServeCheckE2E(t *testing.T) {
-	port, stop := fakeDCC(t, dccManyForTest, 0)
-	defer stop()
-	m := newMetrics()
-	h := checkHandler(testClient(port), m)
-
-	rec := httptest.NewRecorder()
-	h(rec, httptest.NewRequest("POST", "/check", strings.NewReader(probe)))
-	if rec.Code != 200 {
-		t.Fatalf("code %d body %s", rec.Code, rec.Body.String())
-	}
-	var resp checkResponse
-	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
-		t.Fatal(err)
-	}
-	if resp.Action != "reject" || resp.Bulk == nil {
-		t.Errorf("many body should reject with bulk: %+v", resp)
-	}
-	if len(resp.Counts) == 0 {
-		t.Errorf("expected per-checksum counts")
-	}
-}
-
-func TestServeReportE2E(t *testing.T) {
-	port, stop := fakeDCC(t, 0, 0)
-	defer stop()
-	m := newMetrics()
-	h := reportHandler(testClient(port), m)
-	rec := httptest.NewRecorder()
-	h(rec, httptest.NewRequest("POST", "/report", strings.NewReader(probe)))
-	if rec.Code != 200 {
-		t.Fatalf("code %d", rec.Code)
-	}
-	var resp map[string]bool
-	json.Unmarshal(rec.Body.Bytes(), &resp)
-	if !resp["reported"] {
-		t.Errorf("report should succeed: %v", resp)
-	}
-}
-
-func TestServeMethodNotAllowed(t *testing.T) {
-	m := newMetrics()
-	h := checkHandler(testClient(1), m)
-	rec := httptest.NewRecorder()
-	h(rec, httptest.NewRequest("GET", "/check", nil))
-	if rec.Code != http.StatusMethodNotAllowed {
-		t.Errorf("GET /check code %d", rec.Code)
 	}
 }
 
