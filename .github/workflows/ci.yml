@@ -18,6 +18,16 @@ jobs:
 
       - name: build
         run: go build ./...
+      # Every platform the release publishes must keep building; the native build
+      # above only covers the runner's own OS and architecture.
+      - name: cross-build (release targets)
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          for target in linux/amd64 linux/arm64 freebsd/amd64 freebsd/arm64; do
+            echo "== $target"
+            GOOS=${target%/*} GOARCH=${target#*/} go build ./...
+          done
       - name: vet
         run: go vet ./...
       # The checksum parity gate compares gdcc to REAL dccproc. dccproc is not

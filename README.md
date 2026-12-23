@@ -178,6 +178,21 @@ for `/revoke`). The MIME container layer (multipart / base64 / quoted-printable 
 charset-from-headers / Received-IP) is not yet ported; those feed the same proven
 checksum cores.
 
+## Prebuilt binaries
+
+[Releases](https://github.com/myguard-labs/gdcc/releases) carry static, cgo-free
+binaries for Linux and FreeBSD, each for amd64 and arm64. The `download.sh`
+script in the gozer repository fetches the latest one and installs it only if
+its checksum matches the release's `checksums.txt`. Give it the OS, the
+architecture, the destination directory and `gdcc`:
+
+```sh
+curl -fsSLO https://raw.githubusercontent.com/myguard-labs/gozer/main/download.sh
+sh download.sh freebsd amd64 /usr/local/bin gdcc
+```
+
+On FreeBSD without curl, use `fetch` with the same URL.
+
 ## Build / test
 
 ```sh
