@@ -4,252 +4,218 @@
 [![Release](https://github.com/myguard-labs/gdcc/actions/workflows/release.yml/badge.svg)](https://github.com/myguard-labs/gdcc/actions/workflows/release.yml)
 [![Go Reference](https://pkg.go.dev/badge/github.com/myguard-labs/gdcc.svg)](https://pkg.go.dev/github.com/myguard-labs/gdcc)
 
-> A dependency-free **Go port of the [DCC](https://www.dcc-servers.net/dcc/)
-> (Distributed Checksum Clearinghouse) client** — `check` / `report` — for
-> streaming pipelines, with zero on-disk message handling.
+gdcc is a Go port of the [DCC](https://www.dcc-servers.net/dcc/) client. DCC, the
+Distributed Checksum Clearinghouse, counts how many people received the same mail. You
+send it checksums of a message and get the counts back.
 
-gdcc computes DCC's message checksums **byte-for-byte identically to the reference
-`dccproc`** and speaks the client-server UDP protocol (anonymous or keyed), so the
-public DCC servers accept its queries. The checksums are the part that has to be
-exact; they are verified against real `dccproc` 2.3.169 in CI. gdcc is a Go
-port of the DCC client code, not DCC itself.
+A high count means bulk, not spam. Your favourite newsletter is bulk too.
 
-Use it two ways:
+The original client, `dccproc`, is a C program that a mail filter starts for every
+message. It is installed set-UID and wants a `dcc` user and `/var/dcc`. gdcc is a
+single binary, or a Go library you call from your own program. It uses only the
+standard library, reads the message from memory and never writes it to disk.
 
-- **As a Go library** — `import "github.com/myguard-labs/gdcc/dcc"` and call
-  `Client.Check/Report` in-process. This is how the
-  [gozer](https://github.com/myguard-labs/gozer) backend uses it: linked directly —
-  no subprocess, no `/var/dcc`, no set-uid `dccproc`.
-- **As a CLI** — `gdcc check|report|cksum` (message on stdin, never touches disk),
-  plus a `gdcc serve` HTTP sidecar.
+The checksums have to be exact: with a wrong one, DCC counts a message nobody else has.
+gdcc computes the same ones as `dccproc` 2.3.169, and [CI checks that](#are-the-checksums-right).
 
 ## Quick start
 
+```sh
+gdcc check < message.eml    # exits 0 if bulk, 1 if not, 2 on an error
+```
+
 ```go
-// library
 import "github.com/myguard-labs/gdcc/dcc"
 
-c := &dcc.Client{}                 // zero value: anonymous, public server pool
-res, err := c.Check(msg)           // per-checksum counts from the server
-v := res.Verdict()                 // {Action: reject|accept|unknown, Bulk *int}
-_ = c.Report(msg)                  // report the message to the servers
+c := &dcc.Client{}           // anonymous, public servers
+res, err := c.Check(msg)     // the server's count for each checksum
+v := res.Verdict()           // v.Action is reject, accept or unknown; v.Bulk is *int
+_ = c.Report(msg)            // count this message at the servers
 
-sums := dcc.Checksums(msg)         // offline: the computed checksums (debug)
+sums := dcc.Checksums(msg)   // only compute, no network
 ```
 
-`Client` mirrors the gazor/gyzor shape: `Servers`, `ClientID`, `Password`,
-`Timeout`, `Verbose`, `Log`. An empty `Password` (or `ClientID` 1) is the
-anonymous client.
+`Client` has the fields `Servers`, `ClientID`, `Password`, `Timeout`, `Verbose` and
+`Log`. With an empty `Password`, or `ClientID` 1, you are anonymous.
 
-```sh
-# CLI — exit 0 = bulk (reject), 1 = not bulk, 2 = error
-gdcc check < message.eml
-```
+## Install
 
-## The DRP family
-
-Three pure-Go network clients, one orchestrator binary, one Docker deployment —
-each wire-compatible with the original perl/python/C tool:
-
-| Repo | Role |
-|------|------|
-| [gdcc](https://github.com/myguard-labs/gdcc) | DCC client — library + CLI |
-| [gazor](https://github.com/myguard-labs/gazor) | Razor 2 client — library + CLI |
-| [gyzor](https://github.com/myguard-labs/gyzor) | Pyzor client — library + CLI |
-| [gozer](https://github.com/myguard-labs/gozer) | backend binary — links all three in-process behind one HTTP endpoint |
-| [rspamd-dcc-razor-pyzor](https://github.com/myguard-labs/rspamd-dcc-razor-pyzor) | Docker deployment — gozer image + rspamd plugin + dovecot sieve |
-
-The three clients share the same `Client` shape, CLI/env conventions and `serve`
-API. Background: [why we rewrote them in Go](https://github.com/myguard-labs/rspamd-dcc-razor-pyzor#the-go-rewrite-gazor-gyzor-gdcc-gozer).
-
-**Why Go?** The classic DCC client is C and forks `dccproc` per message, dragging
-in glibc, a set-uid helper, the `dcc` user and `/var/dcc`. gdcc is one static
-binary: no fork, the message stays in RAM, and every checksum is parity-tested
-against real `dccproc`. Dropping it into gozer lets that image become
-`FROM scratch` / distroless-static with zero subprocesses.
-
-## CLI
-
-```sh
-gdcc check   < message.eml    # exit 0 = bulk (reject), 1 = not bulk, 2 = error
-gdcc report  < message.eml    # report the message to the DCC servers
-gdcc cksum   < message.eml    # print the computed checksums (offline, debug)
-gdcc register                 # save --client-id/--passwd to a DCC ids file
-gdcc serve                    # HTTP sidecar: /check /report /metrics /healthz
-```
-
-Every option is settable by flag **or** environment variable (flag > env >
-DCC ids file > default):
-
-| flag | env | meaning |
-|------|-----|---------|
-| `--servers` | `GDCC_SERVERS` | comma list of `host[:port]` (IPv4/IPv6/hostname); replaces the DNS pool |
-| `--port` | `GDCC_PORT` | server port where `--servers` gives none (6277) |
-| `--timeout` | `GDCC_TIMEOUT` | network budget of one check or report, DNS included (5s) |
-| `--client-id` / `--passwd` | `GDCC_CLIENT_ID` / `GDCC_CLIENT_PASSWD` | authenticated identity (1 = anonymous). An id without a password is looked up in the ids file |
-| `--out` | — | `register`: ids file to write (default `DCC_IDS`, else `/var/dcc/ids`) |
-| `--threshold` | `GDCC_THRESHOLD` | `check` and `serve`: reject at this body count (0 = DCC "many") |
-| `--verbose` | `GDCC_VERBOSE` | per-operation logging (errors are logged either way) |
-| `--listen` / `--unix` / `--token` | `GDCC_LISTEN` / `GDCC_UNIX` / `GDCC_TOKEN` | `serve` HTTP listen address `host:port` (default loopback `127.0.0.1:8080`), optional Unix socket, shared secret (**required to bind a non-loopback address**) |
-| `--max-concurrent` | `GDCC_MAX_CONCURRENT` | `serve` max in-flight requests (default the number of CPUs; over the limit → `503`) |
-| `--log-stdout` | `GDCC_LOG_STDOUT` | `serve` send info/access logs to stdout; **errors/warnings stay on stderr**. `/report` access logged always, `/check` under `--verbose`. |
-
-A value in the environment that gdcc cannot use is reported on stderr and replaced
-by the default; a wrong flag or server address ends the program with exit code 2.
-
-With no identity given, gdcc falls back to the DCC ids file (`DCC_IDS` env or
-`/var/dcc/ids`) and finally to the anonymous client.
-
-### Credentials
-
-DCC has **no client-side registration** — the dccd operator issues your numeric
-client-id and password out of band. Supply them three ways (precedence order):
-
-1. **Flags / env** — `--client-id`+`--passwd` (`GDCC_CLIENT_ID`/`GDCC_CLIENT_PASSWD`).
-2. **`gdcc register`** — persists the supplied id+password to a DCC ids file
-   (`--out`, else `DCC_IDS`, else `/var/dcc/ids`; dir `0700`, file `0600`, atomic,
-   idempotent per id) so later `check`/`report` authenticate automatically. Both
-   `--client-id` and `--passwd` are required — it **saves** credentials, it does
-   not **obtain** them. A new id is put first, because the first one in the file is
-   used. Client-ids run from 32768 (lower ones are ids of servers), and a password
-   has at most 32 bytes without white space or `#`. It reports the file it wrote and prints the identity as
-   bare `GDCC_CLIENT_ID=`/`GDCC_CLIENT_PASSWD=` lines:
-
-   ```sh
-   gdcc --client-id 40000 --passwd s3cret register
-   # register: saved client-id 40000 to /var/dcc/ids
-   # register: environment variables for this identity (use instead of the file):
-   # GDCC_CLIENT_ID=40000
-   # GDCC_CLIENT_PASSWD=s3cret
-   gdcc --out ./ids --client-id 40000 --passwd s3cret register | grep '^GDCC_' > gdcc.env
-   ```
-3. **The DCC ids file** itself (`id passwd` lines), drop-in with the standard
-   `/var/dcc/ids`.
-
-### serve mode
-
-`gdcc serve` runs a plain **HTTP/1.1** server. **Safe by default:** it binds
-loopback (`127.0.0.1:8080`) and bounds in-flight requests (`--max-concurrent`
-→ `503` over the limit). Exposing it on another address requires a
-`--token` — it refuses a non-loopback bind without one (`/report` writes public
-DCC counts). Set `--listen host:port` / `GDCC_LISTEN` (and/or a Unix socket via
-`--unix`):
-
-- `POST /check` → `{"action":"reject|accept|unknown","bulk":N,"counts":[...]}` (the `action`/`bulk` shape matches the gozer DCC sub-result: `bulk` is the highest body count, also below the threshold)
-- `POST /report` → `{"reported":true}`
-- `GET /metrics` → Prometheus exposition (request/verdict counters, latency histogram)
-- `GET /healthz`
-
-POST the raw RFC-822 message as the body (`--data-binary` keeps the bytes intact —
-the checksums are computed over them):
-
-```sh
-gdcc serve --listen :8080 --token s3cret &
-
-# query — JSON verdict (drop the header if no --token was set)
-curl -s --data-binary @message.eml \
-  -H 'X-GDCC-Token: s3cret' http://127.0.0.1:8080/check
-# {"action":"unknown","bulk":3,"counts":[…]}
-
-# report to the DCC servers — Bearer works too (DCC has no revoke)
-curl -s --data-binary @spam.eml -H 'Authorization: Bearer s3cret' http://127.0.0.1:8080/report
-curl -s http://127.0.0.1:8080/metrics      # no auth
-```
-
-An optional `--token` requires a `Bearer` or `X-GDCC-Token` header on `/check` and
-`/report`. Default bind is loopback `127.0.0.1:8080` (gozer is `8077`,
-`gyzor serve` `8078`, `gazor serve` `8079`). Messages over 16 MiB are rejected
-(`413`), not silently truncated. For an **authenticated** client (`--passwd`),
-server answers whose DCC signature does not verify against the password are
-ignored, so a spoofed UDP reply cannot inject counts. If no other answer comes,
-the error names the password as the likely cause.
-
-Requests with an `Origin` header are refused (`403`): web browsers send it, mail
-software does not, and a web page must not be able to report mail through a server
-on your loopback address. An existing file at the `--unix` path is only replaced if
-it is a socket that nobody listens on.
-
-### What counts as bulk
-
-`reject` means that a body checksum (Body, Fuz1 or Fuz2) reached the threshold.
-`accept` means that the server certified the sender: env_From or From, the same
-checksums the C client trusts by default. Everything else is `unknown`.
-
-A check asks all servers at once and takes the first answer. A report goes to one
-server only, because servers pass reports on to each other and would count the
-message twice. With more than one server configured, gdcc first sends a query to
-find one that answers. A report without an answer is an error and is not sent to
-another server.
-
-## Correctness
-
-The checksums are the make-or-break: a wrong checksum means the server sees a
-different fingerprint and DCC silently scores nothing. The `dcc` package is a port
-of DCC's `ck.c`, `ckbody.c`, `ckmime.c`, `ckfuz1.c` and `ckfuz2.c`, and of the way
-`dccproc` reads headers: the URL/HTML state machines, punycode, the language word
-dictionaries, the 8859 charset tables, MIME multipart, base64 and quoted-printable.
-
-A **parity test** compares gdcc with values from `dccproc` 2.3.169 for every mail in
-`dcc/testdata/corpus`; a missing checksum fails too. A **wire
-test** replays recorded exchanges between the real `dccproc` and a real `dccd`
-(`dcc/testdata/wire.tsv`): gdcc must send the same packets and read the same counts. During development the two were also compared on thousands of generated
-mails. Where the C program reads outside its own buffers there is nothing to match,
-and gdcc returns some checksum instead of crashing. The scanner is fuzzed against
-panics and for determinism.
-
-## Scope
-
-Check and report only. DCC has no network "un-report" — a count cannot be
-decremented — so there is no revoke (matching gozer, which returns `dcc: null`
-for `/revoke`). gdcc does not take the sender's IP address from the `Received`
-headers, so it sends no IP checksum, and it keeps no local whitelist.
-
-## Prebuilt binaries
-
-[Releases](https://github.com/myguard-labs/gdcc/releases) carry cgo-free binaries
-for Linux, FreeBSD and OpenBSD, each for amd64 and arm64. The Linux and FreeBSD
-ones are static. OpenBSD requires programs to go through its libc, so those link
-to the base system's libc and libpthread and need nothing else. The `download.sh`
-script in the gozer repository fetches the latest one and installs it only if
-its checksum matches the release's `checksums.txt`. Give it the OS, the
-architecture, the destination directory and `gdcc`:
+[Releases](https://github.com/myguard-labs/gdcc/releases) have binaries for Linux,
+FreeBSD and OpenBSD, on amd64 and arm64. A script in the gozer repository fetches the
+latest one and installs it only if it matches the release's `checksums.txt`. Tell it
+the OS, the architecture, where to put the binary, and `gdcc`:
 
 ```sh
 curl -fsSLO https://raw.githubusercontent.com/myguard-labs/gozer/main/download.sh
-sh download.sh freebsd amd64 /usr/local/bin gdcc
+sh download.sh linux amd64 /usr/local/bin gdcc
 ```
 
-Without curl, download the script with `fetch` on FreeBSD or `ftp` on OpenBSD;
-the script itself uses whichever is there.
+No curl? Download the script with `fetch` on FreeBSD or `ftp` on OpenBSD. The script
+itself uses whichever it finds.
 
-## Build / test
+The Linux and FreeBSD binaries are static. OpenBSD wants system calls to go through
+its libc, so those link to libc and libpthread from the base system.
+
+Or build it: `go build ./cmd/gdcc`.
+
+## Commands
 
 ```sh
-go build ./cmd/gdcc
-go test ./...                                   # includes the dccproc parity gate
-go test -fuzz=FuzzChecksums ./dcc               # checksum fuzzing
+gdcc check   < message.eml    # exits 0 if bulk, 1 if not, 2 on an error
+gdcc report  < message.eml    # count this message at the DCC servers
+gdcc cksum   < message.eml    # print the checksums, no network
+gdcc register                 # save --client-id and --passwd to an ids file
+gdcc serve                    # HTTP server
 ```
 
-The parity golden vectors (`dcc/testdata/expected.tsv`) are committed;
-`dcc/testdata/gen_wire.py` records the packets again and
-`dcc/testdata/gen_expected.sh` regenerates them from real `dccproc` (run from a
-container that ships the dcc binaries).
+There is no `revoke`. DCC can count up but not down, so a report stays.
 
-## See also
+### What counts as bulk
 
-- The rest of the family is in the table above.
-- [The Go rewrite: gazor, gyzor, gdcc, gozer](https://github.com/myguard-labs/rspamd-dcc-razor-pyzor#the-go-rewrite-gazor-gyzor-gdcc-gozer) — why the perl/python/C clients were rewritten in Go
-- Blog article: <https://deb.myguard.nl/2026/06/rspamd-dcc-razor-pyzor-docker-backend/>
-- Docker Hub: <https://hub.docker.com/r/eilandert/rspamd-dcc-razor-pyzor>
+| Verdict | When |
+| --- | --- |
+| `reject` | A checksum of the body (Body, Fuz1 or Fuz2) reached the threshold. |
+| `accept` | The server whitelists the sender, in the envelope or the `From` header. |
+| `unknown` | Everything else. |
+
+The default threshold is what DCC calls "many": the point where it stops counting. Set
+a lower one with `--threshold`.
+
+A check asks all servers at once and takes the first answer. A report goes to one
+server only, because servers pass reports on to each other and would count the message
+twice. If you configured more than one, gdcc first looks for one that answers. A
+report that gets no answer is an error; gdcc does not try it on another server.
+
+### Options
+
+Every option is a flag or an environment variable. The flag wins, then the
+environment, then the DCC ids file.
+
+| Flag | Variable | Meaning |
+| --- | --- | --- |
+| `--servers` | `GDCC_SERVERS` | Comma-separated `host[:port]` list. Replaces the public servers. |
+| `--port` | `GDCC_PORT` | Port for servers given without one. Default 6277. |
+| `--timeout` | `GDCC_TIMEOUT` | Time for one check or report, DNS included. Default `5s`. |
+| `--client-id`, `--passwd` | `GDCC_CLIENT_ID`, `GDCC_CLIENT_PASSWD` | Your account; 1 is anonymous. An id without a password is looked up in the ids file. |
+| `--out` | | `register`: file to write. Default `DCC_IDS`, else `/var/dcc/ids`. |
+| `--threshold` | `GDCC_THRESHOLD` | `check` and `serve`: reject from this count. 0 means "many". |
+| `--verbose` | `GDCC_VERBOSE` | Log every operation. Errors are always logged. |
+| `--listen` | `GDCC_LISTEN` | `serve`: address, default `127.0.0.1:8080`. |
+| `--unix` | `GDCC_UNIX` | `serve`: Unix socket. |
+| `--token` | `GDCC_TOKEN` | `serve`: shared secret. Required for any TCP address other than loopback. |
+| `--max-concurrent` | `GDCC_MAX_CONCURRENT` | `serve`: requests handled at once. Default the number of CPUs. |
+| `--log-stdout` | `GDCC_LOG_STDOUT` | `serve`: send informational lines to stdout. Errors and warnings stay on stderr. |
+
+A bad value in the environment is reported on stderr and replaced by the default. A
+bad flag or server address ends the program with exit code 2.
+
+### Accounts
+
+The public servers accept anonymous clients, so most people can skip this. You cannot
+register yourself: a server operator gives you a client-id and a password. Pass them
+as flags or variables, or save them once:
+
+```sh
+gdcc --client-id 40000 --passwd the-password register
+# register: saved client-id 40000 to /var/dcc/ids
+# register: environment variables for this identity (use instead of the file):
+# GDCC_CLIENT_ID=40000
+# GDCC_CLIENT_PASSWD=the-password
+```
+
+This is DCC's own `ids` file, with `id passwd` lines, so an existing one works. A new
+id goes first, because the first one is used. Client-ids start at 32768; lower ones
+belong to servers. A password has at most 32 bytes, without spaces or `#`.
+
+With an account, gdcc ignores answers whose signature does not match your password. A
+forged UDP packet cannot slip in a count that way. If no other answer comes, the error
+says the password is the likely cause.
+
+## HTTP server
+
+```sh
+gdcc serve --token s3cret &
+
+curl -s --data-binary @message.eml -H 'X-GDCC-Token: s3cret' http://127.0.0.1:8080/check
+# {"action":"unknown","bulk":3,"counts":[...]}
+```
+
+Use `--data-binary`. Plain `-d` strips the newlines, and then you get the checksums of
+a different message.
+
+| Request | Answer |
+| --- | --- |
+| `POST /check` | `action` as [above](#what-counts-as-bulk). `bulk` is the highest count for the body, also below the threshold. |
+| `POST /report` | `{"reported":true}` |
+| `GET /metrics` | Prometheus metrics, no token |
+| `GET /healthz` | health check, no token |
+
+| Status | Meaning |
+| --- | --- |
+| `401` | wrong or missing token |
+| `403` | the request has an `Origin` header, so it comes from a web page |
+| `413` | message over 16 MiB |
+| `502` | no server answered, or the message has nothing to compute a checksum of; a check then says `unknown` |
+| `503` | too many requests at once |
+
+The token goes in `X-GDCC-Token` or `Authorization: Bearer`. On loopback or a Unix
+socket you can do without one. On any other address gdcc refuses to start, because `/report` changes
+public counts that nobody can lower again.
+
+An existing file at the `--unix` path is replaced only if it is a socket nobody
+listens on. `/report` is always logged, `/check` only with `--verbose`.
+
+To look a message up in Razor and Pyzor as well, use
+[gozer](https://github.com/myguard-labs/gozer) instead of three separate servers.
+
+## Are the checksums right?
+
+The `dcc` package is a port of DCC's `ck.c`, `ckbody.c`, `ckmime.c`, `ckfuz1.c` and
+`ckfuz2.c`, and of the way `dccproc` reads headers. That includes the parsing of URLs
+and HTML, punycode, the dictionaries per language, the ISO 8859 tables, MIME, base64 and
+quoted-printable.
+
+- **Checksums.** A test compares gdcc with `dccproc` 2.3.169 for every mail in
+  `dcc/testdata/corpus`. A missing checksum fails too.
+- **Protocol.** A second test replays recorded exchanges between the real `dccproc`
+  and a real `dccd`. gdcc must send the same packets and read the same counts.
+
+For some mails the C program reads outside its own buffers. There is no right answer to
+match there, so gdcc returns some checksum and does not crash.
+
+gdcc checks and reports, and that is all. It does not take the sender's IP address from
+the `Received` headers, so it sends no IP checksum, and it keeps no local whitelist.
+
+## Tests
+
+```sh
+go test ./...
+go test -fuzz=FuzzChecksums ./dcc
+```
+
+The reference values are in the repository. `dcc/testdata/gen_expected.sh` and
+`dcc/testdata/gen_wire.py` make them again, in a container that has the DCC programs.
+
+## The family
+
+| Repository | What it is |
+| --- | --- |
+| [gdcc](https://github.com/myguard-labs/gdcc) | DCC client, library and command |
+| [gazor](https://github.com/myguard-labs/gazor) | Razor client, library and command |
+| [gyzor](https://github.com/myguard-labs/gyzor) | Pyzor client, library and command |
+| [gozer](https://github.com/myguard-labs/gozer) | HTTP server with all three built in |
+| [rspamd-dcc-razor-pyzor](https://github.com/myguard-labs/rspamd-dcc-razor-pyzor) | Docker image, and plugins for rspamd, SpamAssassin and Dovecot |
+
+The article [Rspamd DCC, Razor and Pyzor in one Go backend](https://deb.myguard.nl/articles/rspamd-dcc-razor-pyzor/)
+shows how they fit together.
 
 ## License
 
-**GPLv3**, see [LICENSE](LICENSE). Copyright (C) 2026 Thijs Eilander.
+GPLv3, see [LICENSE](LICENSE). Copyright (C) 2026 Thijs Eilander.
 
-The checksum code is ported from DCC 2.3.169 and some tables are generated from
-it. DCC is Copyright (c) 2019 by Rhyolite Software, LLC; its notice and conditions
-are in [LICENSE.DCC](LICENSE.DCC) and stay in force for those parts. gdcc is a
-modified version, not the DCC software, and is not affiliated with Rhyolite
-Software.
+The checksum code is ported from DCC 2.3.169, and some tables are generated from it.
+DCC is Copyright (c) 2019 by Rhyolite Software, LLC. Its notice and conditions are in
+[LICENSE.DCC](LICENSE.DCC) and stay in force for those parts. gdcc is a modified
+version, not the DCC software, and is not affiliated with Rhyolite Software.
 
 Releases up to v1.0.0 were published under the MIT licence.
