@@ -14,7 +14,7 @@ builds:
       - -trimpath
     ldflags:
       - -s -w -X main.version={{.Version}}
-    goos: [linux, freebsd]
+    goos: [linux, freebsd, openbsd]
     goarch: [amd64, arm64]
 
 archives:

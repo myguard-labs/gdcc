@@ -180,8 +180,10 @@ checksum cores.
 
 ## Prebuilt binaries
 
-[Releases](https://github.com/myguard-labs/gdcc/releases) carry static, cgo-free
-binaries for Linux and FreeBSD, each for amd64 and arm64. The `download.sh`
+[Releases](https://github.com/myguard-labs/gdcc/releases) carry cgo-free binaries
+for Linux, FreeBSD and OpenBSD, each for amd64 and arm64. The Linux and FreeBSD
+ones are static. OpenBSD requires programs to go through its libc, so those link
+to the base system's libc and libpthread and need nothing else. The `download.sh`
 script in the gozer repository fetches the latest one and installs it only if
 its checksum matches the release's `checksums.txt`. Give it the OS, the
 architecture, the destination directory and `gdcc`:
@@ -191,7 +193,8 @@ curl -fsSLO https://raw.githubusercontent.com/myguard-labs/gozer/main/download.s
 sh download.sh freebsd amd64 /usr/local/bin gdcc
 ```
 
-On FreeBSD without curl, use `fetch` with the same URL.
+Without curl, download the script with `fetch` on FreeBSD or `ftp` on OpenBSD;
+the script itself uses whichever is there.
 
 ## Build / test
 
