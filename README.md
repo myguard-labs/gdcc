@@ -102,7 +102,7 @@ environment, then the DCC ids file.
 | `--verbose` | `GDCC_VERBOSE` | Log every operation. Errors are always logged. |
 | `--listen` | `GDCC_LISTEN` | `serve`: address, default `127.0.0.1:8080`. |
 | `--unix` | `GDCC_UNIX` | `serve`: Unix socket. |
-| `--token` | `GDCC_TOKEN` | `serve`: shared secret. Required for any address other than loopback. |
+| `--token` | `GDCC_TOKEN` | `serve`: shared secret. Required for any TCP address other than loopback. |
 | `--max-concurrent` | `GDCC_MAX_CONCURRENT` | `serve`: requests handled at once. Default the number of CPUs. |
 | `--log-stdout` | `GDCC_LOG_STDOUT` | `serve`: send informational lines to stdout. Errors and warnings stay on stderr. |
 
@@ -155,11 +155,11 @@ a different message.
 | `401` | wrong or missing token |
 | `403` | the request has an `Origin` header, so it comes from a web page |
 | `413` | message over 16 MiB |
-| `502` | no server answered; a check then says `unknown` |
+| `502` | no server answered, or the message has nothing to compute a checksum of; a check then says `unknown` |
 | `503` | too many requests at once |
 
-The token goes in `X-GDCC-Token` or `Authorization: Bearer`. On loopback you can do
-without one. On any other address gdcc refuses to start, because `/report` changes
+The token goes in `X-GDCC-Token` or `Authorization: Bearer`. On loopback or a Unix
+socket you can do without one. On any other address gdcc refuses to start, because `/report` changes
 public counts that nobody can lower again.
 
 An existing file at the `--unix` path is replaced only if it is a socket nobody
